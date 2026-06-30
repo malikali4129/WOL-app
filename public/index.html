@@ -144,6 +144,53 @@
             color: #f44336;
             display: block;
         }
+        .logs-section {
+            margin-top: 24px;
+            border-top: 1px solid #0f3460;
+            padding-top: 24px;
+        }
+        .logs-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+        .logs-header h2 {
+            font-size: 16px;
+            color: #888;
+        }
+        .btn-log {
+            background: #0f3460;
+            color: #fff;
+            padding: 8px 12px;
+            font-size: 14px;
+        }
+        .log-panel {
+            background: #0a0a14;
+            border-radius: 8px;
+            padding: 12px;
+            max-height: 200px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 12px;
+        }
+        .log-entry {
+            padding: 4px 0;
+            border-bottom: 1px solid #1a1a2e;
+        }
+        .log-entry:last-child {
+            border-bottom: none;
+        }
+        .log-time {
+            color: #666;
+            margin-right: 8px;
+        }
+        .log-entry.info {
+            color: #4caf50;
+        }
+        .log-entry.error {
+            color: #f44336;
+        }
     </style>
 </head>
 <body>
@@ -166,6 +213,15 @@
                 <input type="text" id="pcIp" placeholder="192.168.1.255">
             </div>
             <button class="btn btn-add" onclick="addPC()">Add PC</button>
+        </div>
+        <div class="logs-section">
+            <div class="logs-header">
+                <h2>Server Logs</h2>
+                <button class="btn btn-log" onclick="loadLogs()">Refresh</button>
+            </div>
+            <div class="log-panel" id="logPanel">
+                <div style="color: #666;">No logs yet</div>
+            </div>
         </div>
     </div>
 
@@ -256,7 +312,29 @@
             setTimeout(() => el.className = 'message', 3000);
         }
 
+        async function loadLogs() {
+            try {
+                const res = await fetch('/api/logs');
+                const logs = await res.json();
+                const panel = document.getElementById('logPanel');
+                if (logs.length === 0) {
+                    panel.innerHTML = '<div style="color: #666;">No logs yet</div>';
+                    return;
+                }
+                panel.innerHTML = logs.map(l => `
+                    <div class="log-entry ${l.type}">
+                        <span class="log-time">${new Date(l.time).toLocaleTimeString()}</span>
+                        ${l.msg}
+                    </div>
+                `).reverse().join('');
+            } catch (e) {
+                console.error('Failed to load logs:', e);
+            }
+        }
+
         loadPCs();
+        loadLogs();
+        setInterval(loadLogs, 3000);
     </script>
 </body>
 </html>
