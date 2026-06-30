@@ -1,21 +1,50 @@
 const express = require('express');
 const dgram = require('dgram');
 const path = require('path');
+const os = require('os');
+
+// Get local IP address of the server machine
+function getLocalIP() {
+    const interfaces = os.networkInterfaces();
+    for (const name of Object.keys(interfaces)) {
+        for (const iface of interfaces[name]) {
+            if (iface.family === 'IPv4' && !iface.internal) {
+                return iface.address;
+            }
+        }
+    }
+    return '0.0.0.0';
+}
+
+// Calculate broadcast IP from local IP (assumes /24 subnet)
+function getBroadcastIP(localIP) {
+    if (!localIP || localIP === '0.0.0.0') return '255.255.255.255';
+    const parts = localIP.split('.');
+    return parts[0] + '.' + parts[1] + '.' + parts[2] + '.255';
+}
+
+const localIP = getLocalIP();
+const broadcastIP = getBroadcastIP(localIP);
+
+console.log('[INFO] Local IP:', localIP, 'Broadcast IP:', broadcastIP);
 
 // In-memory logs (last 50 entries)
 let logs = [];
 
 // Wake-on-LAN magic packet sender
-function sendMagicPacket(macAddress, broadcastIP, port = 9, callback) {
+function sendMagicPacket(macAddress, targetIP, port = 9, callback) {
     const macClean = macAddress.replace(/[:-]/g, '').toUpperCase();
     if (macClean.length !== 12) {
         return callback(new Error('Invalid MAC address: ' + macAddress));
     }
 
-    const timestamp = new Date().toISOString();
-    logs.push({ time: timestamp, type: 'info', msg: 'WOL: Sending to ' + macAddress + ' @ ' + broadcastIP });
+    // Use broadcast IP if not specified
+    const sendToIP = targetIP || broadcastIP;
 
-    console.log('[WOL] Sending magic packet to MAC=' + macAddress + ' IP=' + broadcastIP + ' port=' + port);
+    const timestamp = new Date().toISOString();
+    logs.push({ time: timestamp, type: 'info', msg: 'WOL: Sending to ' + macAddress + ' @ ' + sendToIP });
+
+    console.log('[WOL] Sending magic packet to MAC=' + macAddress + ' IP=' + sendToIP + ' port=' + port);
 
     // Create magic packet: 6 bytes of 0xFF followed by MAC repeated 16 times
     const buffer = Buffer.alloc(102);
@@ -40,8 +69,8 @@ function sendMagicPacket(macAddress, broadcastIP, port = 9, callback) {
     });
     client.bind(() => {
         client.setBroadcast(true);
-        console.log('[WOL] Socket bound, sending to', broadcastIP + ':' + port);
-        client.send(buffer, 0, buffer.length, port, broadcastIP, (err) => {
+        console.log('[WOL] Socket bound, sending to', sendToIP + ':' + port);
+        client.send(buffer, 0, buffer.length, port, sendToIP, (err) => {
             if (err) {
                 console.error('[WOL] Send error:', err.message);
                 logs.push({ time: new Date().toISOString(), type: 'error', msg: 'Send: ' + err.message });
@@ -101,10 +130,11 @@ app.post('/api/wake/:index', (req, res) => {
     }
 
     const pc = pcs[index];
-    const broadcastIP = pc.ip || '255.255.255.255';
-    console.log('[API] Wake request for:', pc.name, pc.mac, broadcastIP);
+    // Use the configured IP or fall back to auto-detected broadcast IP
+    const targetIP = pc.ip && pc.ip !== '255.255.255.255' ? pc.ip : broadcastIP;
+    console.log('[API] Wake request for:', pc.name, pc.mac, targetIP);
 
-    sendMagicPacket(pc.mac, broadcastIP, 9, (error) => {
+    sendMagicPacket(pc.mac, targetIP, 9, (error) => {
         if (error) {
             console.error('[API] Wake error:', error.message);
             return res.status(500).json({ error: error.message });
@@ -122,6 +152,11 @@ app.get('/', (req, res) => {
 // API: Get logs
 app.get('/api/logs', (req, res) => {
     res.json(logs.slice(-50));
+});
+
+// API: Get network info
+app.get('/api/network', (req, res) => {
+    res.json({ localIP, broadcastIP });
 });
 
 app.listen(PORT, () => {

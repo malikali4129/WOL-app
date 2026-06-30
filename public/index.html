@@ -216,6 +216,12 @@
         </div>
         <div class="logs-section">
             <div class="logs-header">
+                <h2>Network Info</h2>
+            </div>
+            <div id="networkInfo" style="color: #888; font-size: 14px; margin-bottom: 12px;">Loading...</div>
+        </div>
+        <div class="logs-section">
+            <div class="logs-header">
                 <h2>Server Logs</h2>
                 <button class="btn btn-log" onclick="loadLogs()">Refresh</button>
             </div>
@@ -227,6 +233,17 @@
 
     <script>
         let pcs = [];
+
+        async function loadNetworkInfo() {
+            try {
+                const res = await fetch('/api/network');
+                const data = await res.json();
+                document.getElementById('networkInfo').innerHTML =
+                    'Local IP: ' + data.localIP + '<br>Broadcast IP: ' + data.broadcastIP;
+            } catch (e) {
+                document.getElementById('networkInfo').textContent = 'Failed to load network info';
+            }
+        }
 
         async function loadPCs() {
             const res = await fetch('/api/pcs');
@@ -332,6 +349,7 @@
             }
         }
 
+        loadNetworkInfo();
         loadPCs();
         loadLogs();
         setInterval(loadLogs, 3000);
