@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wake-on-LAN</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #1a1a2e;
+            color: #fff;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        .container {
+            background: #16213e;
+            border-radius: 16px;
+            padding: 32px;
+            width: 100%;
+            max-width: 480px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+        }
+        h1 {
+            text-align: center;
+            margin-bottom: 24px;
+            color: #e94560;
+        }
+        .pc-list {
+            list-style: none;
+            margin-bottom: 24px;
+        }
+        .pc-item {
+            background: #0f3460;
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .pc-info {
+            flex: 1;
+        }
+        .pc-name {
+            font-weight: 600;
+            font-size: 18px;
+            margin-bottom: 4px;
+        }
+        .pc-mac {
+            color: #888;
+            font-size: 14px;
+            font-family: monospace;
+        }
+        .btn {
+            border: none;
+            border-radius: 8px;
+            padding: 12px 20px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .btn-wake {
+            background: #e94560;
+            color: #fff;
+        }
+        .btn-wake:hover {
+            background: #ff6b6b;
+            transform: scale(1.02);
+        }
+        .btn-wake:disabled {
+            background: #555;
+            cursor: not-allowed;
+        }
+        .btn-delete {
+            background: transparent;
+            color: #e94560;
+            padding: 8px;
+            margin-left: 8px;
+        }
+        .btn-delete:hover {
+            color: #ff6b6b;
+        }
+        .add-form {
+            border-top: 1px solid #0f3460;
+            padding top: 24px;
+        }
+        .add-form h2 {
+            font-size: 16px;
+            margin-bottom: 16px;
+            color: #888;
+        }
+        .form-group {
+            margin-bottom: 12px;
+        }
+        .form-group label {
+            display: block;
+            margin-bottom: 6px;
+            color: #888;
+            font-size: 14px;
+        }
+        .form-group input {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #0f3460;
+            border-radius: 8px;
+            background: #1a1a2e;
+            color: #fff;
+            font-size: 14px;
+        }
+        .form-group input:focus {
+            outline: none;
+            border-color: #e94560;
+        }
+        .btn-add {
+            width: 100%;
+            background: #0f3460;
+            color: #fff;
+        }
+        .btn-add:hover {
+            background: #1a4a7a;
+        }
+        .message {
+            text-align: center;
+            padding: 12px;
+            border-radius: 8px;
+            margin-bottom: 16px;
+            display: none;
+        }
+        .message.success {
+            background: rgba(76, 175, 80, 0.2);
+            color: #4caf50;
+            display: block;
+        }
+        .message.error {
+            background: rgba(244, 67, 54, 0.2);
+            color: #f44336;
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Wake-on-LAN</h1>
+        <div id="message" class="message"></div>
+        <ul class="pc-list" id="pcList"></ul>
+        <div class="add-form">
+            <h2>Add New PC</h2>
+            <div class="form-group">
+                <label>PC Name</label>
+                <input type="text" id="pcName" placeholder="e.g., Gaming PC">
+            </div>
+            <div class="form-group">
+                <label>MAC Address</label>
+                <input type="text" id="pcMac" placeholder="e.g., AA:BB:CC:DD:EE:FF">
+            </div>
+            <div class="form-group">
+                <label>Broadcast IP (optional)</label>
+                <input type="text" id="pcIp" placeholder="192.168.1.255">
+            </div>
+            <button class="btn btn-add" onclick="addPC()">Add PC</button>
+        </div>
+    </div>
+
+    <script>
+        let pcs = [];
+
+        async function loadPCs() {
+            const res = await fetch('/api/pcs');
+            pcs = await res.json();
+            renderPCs();
+        }
+
+        function renderPCs() {
+            const list = document.getElementById('pcList');
+            list.innerHTML = pcs.map((pc, i) => `
+                <li class="pc-item">
+                    <div class="pc-info">
+                        <div class="pc-name">${pc.name}</div>
+                        <div class="pc-mac">${pc.mac}</div>
+                    </div>
+                    <button class="btn btn-wake" onclick="wakePC(${i})">Wake</button>
+                    <button class="btn btn-delete" onclick="deletePC(${i})">×</button>
+                </li>
+            `).join('');
+        }
+
+        async function wakePC(index) {
+            const btn = document.querySelectorAll('.btn-wake')[index];
+            btn.disabled = true;
+            btn.textContent = 'Sending...';
+
+            try {
+                const res = await fetch(`/api/wake/${index}`, { method: 'POST' });
+                const data = await res.json();
+                showMessage(data.success ? `Waking ${pcs[index].name}...` : data.error, data.success);
+            } catch (e) {
+                showMessage('Failed to send wake signal', false);
+            }
+
+            btn.disabled = false;
+            btn.textContent = 'Wake';
+        }
+
+        async function addPC() {
+            const name = document.getElementById('pcName').value.trim();
+            const mac = document.getElementById('pcMac').value.trim().toUpperCase();
+            const ip = document.getElementById('pcIp').value.trim();
+
+            if (!name || !mac) {
+                showMessage('Name and MAC address required', false);
+                return;
+            }
+            if (!/^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$/.test(mac)) {
+                showMessage('Invalid MAC format', false);
+                return;
+            }
+
+            const res = await fetch('/api/pcs', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name, mac, ip })
+            });
+            const data = await res.json();
+
+            if (data.success) {
+                pcs = data.pcs;
+                renderPCs();
+                document.getElementById('pcName').value = '';
+                document.getElementById('pcMac').value = '';
+                document.getElementById('pcIp').value = '';
+                showMessage('PC added successfully', true);
+            }
+        }
+
+        async function deletePC(index) {
+            const res = await fetch(`/api/pcs/${index}`, { method: 'DELETE' });
+            const data = await res.json();
+            if (data.success) {
+                pcs = data.pcs;
+                renderPCs();
+            }
+        }
+
+        function showMessage(text, success) {
+            const el = document.getElementById('message');
+            el.textContent = text;
+            el.className = 'message ' + (success ? 'success' : 'error');
+            setTimeout(() => el.className = 'message', 3000);
+        }
+
+        loadPCs();
+    </script>
+</body>
+</html>
